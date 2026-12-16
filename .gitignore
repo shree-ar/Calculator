@@ -1,0 +1,5 @@
+grade
+test_grade
+*.o
+*.out
+.DS_Store
