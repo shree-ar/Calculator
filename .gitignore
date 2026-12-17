@@ -1,5 +1,5 @@
-grade
-test_grade
+examprep
+test_examprep
 *.o
 *.out
 .DS_Store
