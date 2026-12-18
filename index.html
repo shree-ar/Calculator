@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exam Prep Planner</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #eef2f7;
+      color: #1f2937;
+      margin: 0;
+      padding: 40px 16px;
+    }
+    .card {
+      max-width: 460px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+    }
+    h1 {
+      margin: 0 0 4px 0;
+      font-size: 26px;
+      color: #1e3a8a;
+    }
+    .subtitle {
+      margin: 0 0 20px 0;
+      color: #6b7280;
+    }
+    label {
+      display: block;
+      margin-top: 12px;
+      font-size: 14px;
+      font-weight: bold;
+    }
+    input, select {
+      width: 100%;
+      padding: 9px;
+      margin-top: 4px;
+      font-size: 15px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      box-sizing: border-box;
+    }
+    .row {
+      display: flex;
+      gap: 12px;
+    }
+    .row div {
+      flex: 1;
+    }
+    button {
+      width: 100%;
+      margin-top: 20px;
+      padding: 12px;
+      font-size: 16px;
+      color: white;
+      background: #2563eb;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    #result {
+      margin-top: 22px;
+      display: none;
+    }
+    .badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 20px;
+      color: white;
+      font-weight: bold;
+    }
+    .green { background: #16a34a; }
+    .orange { background: #ea580c; }
+    .red { background: #dc2626; }
+    .bar {
+      height: 14px;
+      background: #e5e7eb;
+      border-radius: 7px;
+      margin: 10px 0;
+      overflow: hidden;
+    }
+    .fill {
+      height: 100%;
+      width: 0%;
+    }
+    .line {
+      margin: 6px 0;
+    }
+    .error {
+      color: #dc2626;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Exam Prep Planner</h1>
+    <p class="subtitle">Behind on a course? See if you can still make it.</p>
+
+    <div class="row">
+      <div>
+        <label for="credits">Course credits (ECTS)</label>
+        <input id="credits" type="text" value="7.5">
+      </div>
+      <div>
+        <label for="weeks">Course length (weeks)</label>
+        <input id="weeks" type="text" value="14">
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="behind">Weeks not studied yet</label>
+        <input id="behind" type="text" value="11">
+      </div>
+      <div>
+        <label for="free">Free hours per day</label>
+        <input id="free" type="text" value="4">
+      </div>
+    </div>
+
+    <label for="days">Days until the exam</label>
+    <input id="days" type="text" value="30">
+
+    <label for="goal">Your goal</label>
+    <select id="goal">
+      <option value="1">Just pass</option>
+      <option value="2" selected>Solid grade</option>
+      <option value="3">Top grade</option>
+    </select>
+
+    <button onclick="makePlan()">Plan my preparation</button>
+
+    <div id="result"></div>
+  </div>
+
+  <script>
+    // Sends the six values to server.py, which runs the C program in Docker
+    async function makePlan() {
+      const names = ["credits", "weeks", "behind", "free", "days", "goal"];
+      const params = new URLSearchParams();
+      for (const name of names) {
+        params.append(name, document.getElementById(name).value);
+      }
+
+      const box = document.getElementById("result");
+      box.style.display = "block";
+      box.innerHTML = "Calculating...";
+
+      const response = await fetch("/plan?" + params.toString());
+      const data = await response.json();
+
+      // The C program refused the input: show its error message
+      if (!data.ok) {
+        box.innerHTML = '<p class="error">' + data.output + '</p>';
+        return;
+      }
+
+      // Read the lines the C program printed
+      const lines = data.output.split("\n");
+      const hours = lines[0].replace("Hours to study:", "").trim();
+      const perDay = lines[1].replace("Per day:", "").trim();
+      const percent = parseInt(lines[2].split("]")[1]);
+      const verdict = lines[3].replace("Verdict:", "").trim();
+      const tip = lines[4].replace("Tip:", "").trim();
+
+      // Pick a colour for the verdict
+      let colour = "green";
+      if (verdict === "TIGHT") colour = "orange";
+      if (verdict === "AT RISK") colour = "red";
+
+      box.innerHTML =
+        '<span class="badge ' + colour + '">' + verdict + '</span>' +
+        '<div class="bar"><div class="fill ' + colour + '" style="width:' +
+        Math.min(percent, 100) + '%"></div></div>' +
+        '<p class="line"><b>Workload:</b> ' + percent + '% of your free time</p>' +
+        '<p class="line"><b>Hours to study:</b> ' + hours + '</p>' +
+        '<p class="line"><b>Per day:</b> ' + perDay + '</p>' +
+        '<p class="line"><b>Tip:</b> ' + tip + '</p>';
+    }
+  </script>
+</body>
+</html>

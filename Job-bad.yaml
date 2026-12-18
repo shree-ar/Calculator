@@ -1,0 +1,20 @@
+# Job-bad.yaml - this Job is SUPPOSED to fail.
+# "abc" is not a number, so examprep stops with exit code 1
+# and Kubernetes marks the Job as Failed.
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: examprep-bad-job
+  labels:
+    app: examprep
+spec:
+  backoffLimit: 0             # fail straight away, no retries
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: examprep
+        image: examprep:1.0
+        imagePullPolicy: IfNotPresent
+        args: ["abc", "14", "11", "4", "30", "2"]

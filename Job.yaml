@@ -1,0 +1,35 @@
+# Job.yaml - runs the exam prep planner in Kubernetes with correct inputs.
+# This Job is SUPPOSED to succeed.
+#
+# completions: 3 and parallelism: 3 make Kubernetes start 3 pods at the
+# same time, all running the same calculation (one Job, multiple pods).
+
+apiVersion: batch/v1          # which part of Kubernetes defines a Job
+kind: Job                     # a Job runs a task until it finishes, then stops
+metadata:
+  name: examprep-job          # the name used in commands: kubectl logs job/examprep-job
+  labels:
+    app: examprep             # a tag to find everything that belongs to this project
+spec:
+  completions: 3              # the Job is done when 3 pods have finished successfully
+  parallelism: 3              # run those 3 pods at the same time
+  backoffLimit: 0             # do not retry if it fails
+  template:
+    spec:
+      restartPolicy: Never    # when the program ends, the pod is finished
+      securityContext:
+        runAsNonRoot: true    # never run as the root user
+        runAsUser: 65534      # same user as in the Dockerfile ("nobody")
+      containers:
+      - name: examprep
+        image: examprep:1.0           # the image built with docker build
+        imagePullPolicy: IfNotPresent # use the local image, do not download it
+        # The six inputs: credits, weeks, weeks behind, free hours, days, goal
+        args: ["7.5", "14", "11", "4", "30", "2"]
+        resources:
+          limits:             # the most the container may use
+            memory: "64Mi"
+            cpu: "250m"
+          requests:           # what Kubernetes reserves for it
+            memory: "16Mi"
+            cpu: "50m"

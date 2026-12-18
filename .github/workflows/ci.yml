@@ -1,0 +1,115 @@
+# ci.yml - runs automatically on GitHub every time code is pushed.
+# It checks, builds, tests and publishes the exam prep planner.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # Job 1: check the Dockerfile for mistakes and run the C unit tests
+  lint-and-unit-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the Dockerfile with hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: error
+
+      - name: Compile the program
+        run: gcc -Wall -o examprep examprep.c
+
+      - name: Run the C unit tests
+        run: gcc -o test_examprep test_examprep.c && ./test_examprep
+
+  # Job 2: build the Docker image and run the bash tests against it
+  build-and-test:
+    needs: lint-and-unit-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Docker image
+        run: docker build -t examprep:1.0 .
+
+      - name: Run test.sh
+        run: |
+          set -o pipefail
+          sh test.sh examprep:1.0 | tee test-results.txt
+
+      - name: Save the image for the next job
+        run: docker save examprep:1.0 -o examprep-image.tar
+
+      - name: Upload test results and image
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-output
+          path: |
+            test-results.txt
+            examprep-image.tar
+
+  # Job 3: run the image in Kubernetes (good Job, bad Job, CronJob)
+  kubernetes-test:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-output
+
+      - name: Start minikube
+        uses: medyagh/setup-minikube@latest
+
+      - name: Load the image into minikube
+        run: |
+          docker load -i examprep-image.tar
+          minikube image load examprep:1.0
+
+      - name: Good Job (must succeed, 3 pods)
+        run: |
+          kubectl apply -f Job.yaml
+          kubectl wait --for=condition=complete job/examprep-job --timeout=120s
+          kubectl logs job/examprep-job
+
+      - name: Bad Job (must fail)
+        run: |
+          kubectl apply -f Job-bad.yaml
+          kubectl wait --for=condition=failed job/examprep-bad-job --timeout=120s
+          kubectl logs job/examprep-bad-job || true
+
+      - name: CronJob is created and can be started by hand
+        run: |
+          kubectl apply -f CronJob.yaml
+          kubectl get cronjob examprep-cron
+          kubectl create job examprep-manual --from=cronjob/examprep-cron
+          kubectl wait --for=condition=complete job/examprep-manual --timeout=120s
+          kubectl logs job/examprep-manual
+
+  # Job 4: publish the image to GitHub Packages (only from main)
+  publish:
+    needs: [build-and-test, kubernetes-test]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/shree-ar/examprep:1.0
+            ghcr.io/shree-ar/examprep:latest

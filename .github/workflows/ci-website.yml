@@ -1,0 +1,34 @@
+# ci-website.yml - tests the website on GitHub after every push.
+name: CI Website
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  website-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image (server.py runs it)
+        run: docker build -t examprep:1.0 .
+
+      - name: Start the server and run the website tests
+        run: |
+          set -o pipefail
+          python3 server.py &
+          # wait until the server answers (at most 10 seconds)
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            curl -s http://localhost:8000 > /dev/null && break
+            sleep 1
+          done
+          sh test-web.sh | tee test-web-results.txt
+
+      - name: Upload website test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-test-results
+          path: test-web-results.txt
